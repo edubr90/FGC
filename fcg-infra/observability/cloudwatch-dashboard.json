@@ -1,0 +1,137 @@
+{
+  "widgets": [
+    {
+      "type": "metric",
+      "properties": {
+        "title": "Request Count per Service",
+        "view": "timeSeries",
+        "stacked": false,
+        "metrics": [
+          [ "FCG/ApiMetrics", "RequestCount", "Service", "fcg-users-api" ],
+          [ "FCG/ApiMetrics", "RequestCount", "Service", "fcg-catalog-api" ]
+        ],
+        "period": 60,
+        "stat": "Sum",
+        "region": "sa-east-1"
+      }
+    },
+    {
+      "type": "metric",
+      "properties": {
+        "title": "Latency p99 (ms)",
+        "view": "timeSeries",
+        "metrics": [
+          [
+            "FCG/ApiMetrics",
+            "Latency",
+            "Service",
+            "fcg-users-api",
+            {
+              "stat": "p99",
+              "label": "UsersAPI p99"
+            }
+          ],
+          [
+            "FCG/ApiMetrics",
+            "Latency",
+            "Service",
+            "fcg-catalog-api",
+            {
+              "stat": "p99",
+              "label": "CatalogAPI p99"
+            }
+          ]
+        ],
+        "period": 60,
+        "region": "sa-east-1"
+      }
+    },
+    {
+      "type": "metric",
+      "properties": {
+        "title": "4xx Errors",
+        "view": "timeSeries",
+        "metrics": [
+          [ "FCG/ApiMetrics", "Http4xx", "Service", "fcg-users-api" ],
+          [ "FCG/ApiMetrics", "Http4xx", "Service", "fcg-catalog-api" ]
+        ],
+        "period": 60,
+        "stat": "Sum",
+        "region": "sa-east-1"
+      }
+    },
+    {
+      "type": "metric",
+      "properties": {
+        "title": "5xx Errors",
+        "view": "timeSeries",
+        "metrics": [
+          [ "FCG/ApiMetrics", "Http5xx", "Service", "fcg-users-api" ],
+          [ "FCG/ApiMetrics", "Http5xx", "Service", "fcg-catalog-api" ]
+        ],
+        "period": 60,
+        "stat": "Sum",
+        "region": "sa-east-1"
+      }
+    },
+    {
+      "type": "metric",
+      "properties": {
+        "title": "ECS CPU Utilization",
+        "view": "timeSeries",
+        "metrics": [
+          [ "AWS/ECS", "CPUUtilization", "ClusterName", "fcg-cluster", "ServiceName", "fcg-users-api" ],
+          [ "AWS/ECS", "CPUUtilization", "ClusterName", "fcg-cluster", "ServiceName", "fcg-catalog-api" ]
+        ],
+        "period": 60,
+        "stat": "Average",
+        "region": "sa-east-1"
+      }
+    },
+    {
+      "type": "metric",
+      "properties": {
+        "title": "Lambda Invocations",
+        "view": "timeSeries",
+        "metrics": [
+          [ "AWS/Lambda", "Invocations", "FunctionName", "fcg-payments-processor" ],
+          [ "AWS/Lambda", "Invocations", "FunctionName", "fcg-notification-user-created" ],
+          [ "AWS/Lambda", "Invocations", "FunctionName", "fcg-notification-payment-processed" ]
+        ],
+        "period": 60,
+        "stat": "Sum",
+        "region": "sa-east-1"
+      }
+    },
+    {
+      "type": "metric",
+      "properties": {
+        "title": "Lambda Errors",
+        "view": "timeSeries",
+        "metrics": [
+          [ "AWS/Lambda", "Errors", "FunctionName", "fcg-payments-processor" ],
+          [ "AWS/Lambda", "Errors", "FunctionName", "fcg-notification-user-created" ],
+          [ "AWS/Lambda", "Errors", "FunctionName", "fcg-notification-payment-processed" ]
+        ],
+        "period": 60,
+        "stat": "Sum",
+        "region": "sa-east-1"
+      }
+    },
+    {
+      "type": "metric",
+      "properties": {
+        "title": "SQS Messages Sent",
+        "view": "timeSeries",
+        "metrics": [
+          [ "AWS/SQS", "NumberOfMessagesSent", "QueueName", "fcg-user-created" ],
+          [ "AWS/SQS", "NumberOfMessagesSent", "QueueName", "fcg-order-placed" ],
+          [ "AWS/SQS", "NumberOfMessagesSent", "QueueName", "fcg-payment-processed" ]
+        ],
+        "period": 60,
+        "stat": "Sum",
+        "region": "sa-east-1"
+      }
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+================================================================================
+RELATÓRIO DE ENTREGA - TECH CHALLENGE FASE 3
+================================================================================
+
+Data de Entrega: 15 de setembro de 2026
+Projeto: FCG - FIAP Cloud Games (Fase 3 - Arquitetura Cloud-Native AWS)
+
+================================================================================
+1. NOME DO GRUPO
+================================================================================
+
+Grupo 50
+
+================================================================================
+2. PARTICIPANTES E USERNAMES NO DISCORD
+================================================================================
+
+Participante 1:
+  Nome: João Eduardo Correa
+  Username Discord: @edubr90
+  Matrícula/RA: 372391
+  Responsabilidades: Líder do projeto, arquitetura AWS, desenvolvimento das APIs,
+                   configuração de API Gateway, Lambda, SQS, DynamoDB, Redis,
+                   observabilidade com CloudWatch e documentação técnica
+
+================================================================================
+3. LINK DA DOCUMENTAÇÃO
+================================================================================
+
+Guia Central da Infraestrutura AWS (README do repositório de orquestração):
+https://github.com/edubr90/FGC/blob/master/fcg-infra/README.md
+
+Documentação da API Gateway (OpenAPI 3.0):
+https://github.com/edubr90/FGC/blob/master/fcg-infra/api-gateway/openapi.yaml
+
+Dashboard CloudWatch (JSON):
+https://github.com/edubr90/FGC/blob/master/fcg-infra/observability/cloudwatch-dashboard.json
+
+Documentação DDD e Event Storming (Miro - Fase 1/2):
+https://miro.com/welcomeonboard/S1JuQUFUWmtsYUkzK2hLRM9OZWC5d3BzWDNmT11Kbk93dG94WHpka3hsTWV5S1lNWp1
+
+================================================================================
+4. LINK DO(S) REPOSITÓRIO(S)
+================================================================================
+
+Repositório Principal (monorepo com todos os microsserviços):
+https://github.com/edubr90/FGC
+
+Branch Principal: master
+
+Estrutura do Repositório (Fase 3):
+├── fcg-users-api/          - Microsserviço de Usuários (.NET 8, ECS Fargate)
+│   ├── src/UsersAPI/       - Controllers, Program.cs, Middleware
+│   ├── src/Users.Application/ - Services, DTOs, ISqsPublisher, Redis cache
+│   ├── src/Users.Infrastructure/ - Repositories, SqsPublisher, JWT
+│   └── tests/Users.UnitTests/ - 14 testes unitários (NUnit + Moq)
+│
+├── fcg-catalog-api/        - Microsserviço de Catálogo (.NET 8, ECS Fargate)
+│   ├── src/CatalogAPI/     - Controllers (Games, Reviews), Program.cs, Middleware
+│   ├── src/Catalog.Application/ - Services, DTOs, ISqsPublisher, Redis cache
+│   ├── src/Catalog.Infrastructure/ - Repositories, SqsPublisher, DynamoDB
+│   └── tests/Catalog.UnitTests/ - 15 testes unitários (NUnit + Moq)
+│
+├── fcg-payments-api/       - Microsserviço de Pagamentos (.NET 8, ECS Fargate)
+│
+├── fcg-notifications-api/  - Funções Serverless (AWS Lambda)
+│   ├── template.yaml       - IaC SAM: 3 funções Lambda + SQS triggers + IAM
+│   └── samconfig.toml      - Configuração de deploy SAM (sa-east-1)
+│
+├── fcg-infra/              - Repositório de Orquestração
+│   ├── README.md           - Guia central da stack AWS
+│   ├── api-gateway/openapi.yaml - Configuração versionada do API Gateway
+│   └── observability/cloudwatch-dashboard.json - Dashboard CloudWatch (8 widgets)
+│
+└── fcg-shared-events/      - Biblioteca de eventos compartilhados (SQS messages)
+
+================================================================================
+5. LINK DO VÍDEO
+================================================================================
+
+Plataforma: Google Drive
+URL do Vídeo: https://drive.google.com/drive/folders/1AxhIYZEbFW9wuYt5FKu1E1gFutlFAH14?usp=drive_link
+Duração: até 20 minutos
+Data de Upload: 15/09/2026
+
+Roteiro do vídeo (conforme exigido pelo Tech Challenge):
+
+Cena 1 - API Gateway + JWT (~ 3 min)
+  - Requisição via URL do API Gateway (sa-east-1)
+  - POST /api/auth/register (sem token - 201)
+  - POST /api/auth/login (captura JWT)
+  - GET /api/users sem token (401 Unauthorized - JWT validado pelo Lambda Authorizer)
+  - GET /api/users com token (200 OK - roteamento correto para UsersAPI)
+
+Cena 2 - Função Serverless (~ 4 min)
+  - POST /api/games/{id}/purchase (dispara OrderPlacedEvent no SQS)
+  - Mostrar fila fcg-order-placed no console AWS SQS
+  - Lambda fcg-payments-processor sendo acionado automaticamente
+  - Logs do Lambda em CloudWatch Logs (/aws/lambda/fcg-payments-processor)
+  - Lambda fcg-notification-payment-processed recebendo PaymentProcessedEvent
+
+Cena 3 - Observabilidade (~ 5 min)
+  - CloudWatch Dashboard FCG-Overview:
+      * RequestCount e Latency por serviço (FCG/ApiMetrics)
+      * Http4xx / Http5xx counters
+      * ECS CPU Utilization
+      * Lambda Invocations e Errors
+      * SQS NumberOfMessagesSent por fila
+  - CloudWatch Logs: busca em /ecs/fcg-catalog-api
+  - X-Ray Service Map mostrando fluxo CatalogAPI -> SQS -> Lambda
+
+Cena 4 - NoSQL DynamoDB (~ 3 min)
+  - POST /api/games/{gameId}/reviews (adiciona avaliação - salva no DynamoDB)
+  - GET /api/games/{gameId}/reviews (lê do DynamoDB)
+  - Mostrar tabela fcg-game-reviews no console AWS DynamoDB
+
+Cena 5 - Cache Redis (~ 2 min)
+  - GET /api/games (primeira chamada - busca no PostgreSQL)
+  - GET /api/games (segunda chamada - resposta instantânea do Redis)
+  - Explicar invalidação de cache no UpdateAsync e DeleteAsync
+
+================================================================================
+6. RESUMO TÉCNICO DA FASE 3
+================================================================================
+
+Arquitetura: Microsserviços Cloud-Native na AWS (Região: sa-east-1)
+Linguagem: C# (.NET 8)
+Framework: ASP.NET Core 8
+Orquestração de Containers: Amazon ECS Fargate
+Banco Relacional: Amazon RDS PostgreSQL
+
+--- Funcionalidades Obrigatórias Implementadas ---
+
+1. API Gateway:
+   ✓ AWS API Gateway HTTP API como único ponto de entrada
+   ✓ Lambda Authorizer para validação de JWT
+   ✓ Roteamento para UsersAPI (ECS) e CatalogAPI (ECS)
+   ✓ Configuração versionada em fcg-infra/api-gateway/openapi.yaml
+
+2. Migração para Serverless:
+   ✓ NotificationsAPI migrada para AWS Lambda
+   ✓ fcg-notification-user-created: acionado por SQS fcg-user-created
+   ✓ fcg-notification-payment-processed: acionado por SQS fcg-payment-processed
+   ✓ fcg-payments-processor: acionado por SQS fcg-order-placed
+   ✓ IaC definido em fcg-notifications-api/template.yaml (AWS SAM)
+
+3. Observabilidade (Opção B - AWS-native, equivalente APM gerenciado):
+   ✓ Métricas: AWSSDK.CloudWatch - MetricsMiddleware emite RequestCount,
+              Latency, Http4xx, Http5xx para namespace FCG/ApiMetrics
+   ✓ Logs: CloudWatch Logs via awslogs driver (ECS) + Lambda runtime
+   ✓ Traces: AWS X-Ray daemon sidecar nas tasks ECS
+   ✓ Dashboard: fcg-infra/observability/cloudwatch-dashboard.json (8 widgets)
+   ✓ Stack documentada em fcg-infra/README.md (seção Observability Stack)
+
+4. Persistência Poliglota:
+   ✓ DynamoDB: sistema de avaliações de jogos (GameReview entity)
+              Driver oficial: AWSSDK.DynamoDBv2
+              Repositório: DynamoDbGameReviewRepository
+              Endpoint: ReviewsController (GET/POST /api/games/{id}/reviews)
+   ✓ Redis: camada de cache distribuído via IDistributedCache (ASP.NET Core)
+            GameService.GetAllAsync() - cache com TTL de 5 minutos
+            UserService.GetByIdAsync() - cache por ID de usuário
+            Driver: Microsoft.Extensions.Caching.StackExchangeRedis
+            Endpoint: ElastiCache Serverless (sa-east-1)
+
+--- Mensageria ---
+   ✓ MassTransit (RabbitMQ) substituído por AWS SQS nativo (AWSSDK.SQS)
+   ✓ Filas: fcg-user-created, fcg-order-placed, fcg-payment-processed
+   ✓ ISqsPublisher / SqsPublisher em UsersAPI e CatalogAPI
+
+--- Testes ---
+   ✓ UsersAPI:    14/14 testes passando (NUnit + Moq)
+   ✓ CatalogAPI:  15/15 testes passando (NUnit + Moq)
+   ✓ Cobertura mínima de 80% mantida
+
+================================================================================
+7. CONTATO
+================================================================================
+
+Email de Contato: joao.eduardu@gmail.com
+Discord: @edubr90
+Repositório: https://github.com/edubr90/FGC
+
+================================================================================
+8. ASSINATURA
+================================================================================
+
+Nome: João Eduardo Correa
+Data: 15/09/2026
+Assinatura: João Eduardo Correa
+
+================================================================================
+FIM DO RELATÓRIO
+================================================================================

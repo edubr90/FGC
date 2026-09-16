@@ -1,0 +1,364 @@
+openapi: "3.0.1"
+info:
+  title: FCG API Gateway
+  description: |
+    Single entry point for FIAP Cloud Games (FCG) microservices.
+    All requests pass through JWT validation via Lambda Authorizer before
+    being routed to the appropriate backend ECS service.
+  version: "1.0"
+
+x-amazon-apigateway-cors:
+  allowOrigins:
+    - "*"
+  allowMethods:
+    - GET
+    - POST
+    - PUT
+    - DELETE
+    - OPTIONS
+  allowHeaders:
+    - Authorization
+    - Content-Type
+  maxAge: 3600
+
+paths:
+  # --- UsersAPI - public
+  /api/auth/register:
+    post:
+      summary: Register a new user
+      operationId: authRegister
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterUserRequest"
+      responses:
+        "201":
+          description: User registered
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: http://${stageVariables.USERS_API_HOST}/api/auth/register
+        payloadFormatVersion: "1.0"
+
+  /api/auth/login:
+    post:
+      summary: Login and receive JWT
+      operationId: authLogin
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: JWT token
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: http://${stageVariables.USERS_API_HOST}/api/auth/login
+        payloadFormatVersion: "1.0"
+
+  # --- UsersAPI - protected
+  /api/users:
+    get:
+      summary: List all users (Admin)
+      operationId: listUsers
+      tags: [Users]
+      security:
+        - LambdaAuthorizer: []
+      responses:
+        "200":
+          description: User list
+        "401":
+          description: Unauthorized
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: http://${stageVariables.USERS_API_HOST}/api/users
+        payloadFormatVersion: "1.0"
+
+  /api/users/{id}:
+    get:
+      summary: Get user by ID
+      operationId: getUserById
+      tags: [Users]
+      security:
+        - LambdaAuthorizer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: User
+        "404":
+          description: Not found
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: http://${stageVariables.USERS_API_HOST}/api/users/{id}
+        payloadFormatVersion: "1.0"
+
+    put:
+      summary: Update user
+      operationId: updateUser
+      tags: [Users]
+      security:
+        - LambdaAuthorizer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Updated user
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: PUT
+        uri: http://${stageVariables.USERS_API_HOST}/api/users/{id}
+        payloadFormatVersion: "1.0"
+
+    delete:
+      summary: Deactivate user
+      operationId: deleteUser
+      tags: [Users]
+      security:
+        - LambdaAuthorizer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deactivated
+
+  # --- CatalogAPI - public
+  /api/games:
+    get:
+      summary: List all games
+      operationId: listGames
+      tags: [Games]
+      security: []
+      responses:
+        "200":
+          description: Game list
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: http://${stageVariables.CATALOG_API_HOST}/api/games
+        payloadFormatVersion: "1.0"
+
+    post:
+      summary: Create game (Admin)
+      operationId: createGame
+      tags: [Games]
+      security:
+        - LambdaAuthorizer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGameRequest"
+      responses:
+        "201":
+          description: Created
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: http://${stageVariables.CATALOG_API_HOST}/api/games
+        payloadFormatVersion: "1.0"
+
+  /api/games/{id}:
+    get:
+      summary: Get game by ID
+      operationId: getGameById
+      tags: [Games]
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Game
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: http://${stageVariables.CATALOG_API_HOST}/api/games/{id}
+        payloadFormatVersion: "1.0"
+
+  # --- CatalogAPI - protected
+  /api/games/{id}/purchase:
+    post:
+      summary: Purchase a game
+      operationId: purchaseGame
+      tags: [Games]
+      security:
+        - LambdaAuthorizer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Order placed
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: http://${stageVariables.CATALOG_API_HOST}/api/games/{id}/purchase
+        payloadFormatVersion: "1.0"
+
+  /api/games:
+    post:
+      summary: Create game (admin)
+      operationId: createGame
+      tags: [Games]
+      security:
+        - LambdaAuthorizer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGameRequest"
+      responses:
+        "201":
+          description: Created
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: http://${stageVariables.CATALOG_API_HOST}/api/games    
+        payloadFormatVersion: "1.0"
+
+  /api/games/{gameId}/reviews:
+    get:
+      summary: Get reviews for a game
+      operationId: getReviews
+      tags: [Reviews]
+      security: []
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Reviews list
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: GET
+        uri: http://${stageVariables.CATALOG_API_HOST}/api/games/{gameId}/reviews
+        payloadFormatVersion: "1.0"
+
+    post:
+      summary: Add a review
+      operationId: addReview
+      tags: [Reviews]
+      security:
+        - LambdaAuthorizer: []
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddReviewRequest"
+      responses:
+        "201":
+          description: Review created
+      x-amazon-apigateway-integration:
+        type: http_proxy
+        httpMethod: POST
+        uri: http://${stageVariables.CATALOG_API_HOST}/api/games/{gameId}/reviews
+        payloadFormatVersion: "1.0"
+
+components:
+  securitySchemes:
+    LambdaAuthorizer:
+      type: apiKey
+      name: Authorization
+      in: header
+      x-amazon-apigateway-authtype: custom
+      x-amazon-apigateway-authorizer:
+        type: request
+        authorizerUri: arn:aws:apigateway:sa-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:sa-east-1:123456789012:function:fcg-authorizer/invocations
+        identitySource: $request.header.Authorization
+        authorizerResultTtlInSeconds: 300
+
+  schemas:
+    RegisterUserRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        password: { type: string }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+
+    CreateGameRequest:
+      type: object
+      required: [title, description, price, genre, developer, releaseDate]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        price: { type: number }
+        genre: { type: integer }
+        developer: { type: string }
+        releaseDate: { type: string, format: date-time }
+
+    AddReviewRequest:
+      type: object
+      required: [userName, rating, comment]
+      properties:
+        userName: { type: string }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
