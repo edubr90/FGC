@@ -101,8 +101,6 @@ jobs:
         env:
           IMAGE_TAG: ${{ needs.build-scan-push.outputs.image_tag }}
         run: |
-          kubectl apply -f fcg-infra/k8s/namespace.yaml
-
           for svc in catalog-api users-api payments-api; do
             kubectl apply -f "fcg-infra/k8s/$svc/configmap.yaml"
             kubectl apply -f "fcg-infra/k8s/$svc/service.yaml"

@@ -1,10 +1,4 @@
 apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: payments-api
-  namespace: fcg
----
-apiVersion: v1
 kind: ConfigMap
 metadata:
   name: payments-api-config
