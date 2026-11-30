@@ -31,7 +31,11 @@ public static class AwsSecretsLoader
         {
             var json = GetSecretJson(client, dbSecretArn);
             var connStr = GetProp(json, "connectionString");
-            if (string.IsNullOrWhiteSpace(connStr))
+            var hasMissingCert = !string.IsNullOrWhiteSpace(connStr)
+                && connStr.Contains("Root Certificate=", StringComparison.OrdinalIgnoreCase)
+                && !File.Exists("/etc/fcg/certs/rds-ca.pem");
+
+            if (string.IsNullOrWhiteSpace(connStr) || hasMissingCert)
             {
                 var host = GetProp(json, "host");
                 var port = GetProp(json, "port") ?? "5432";
