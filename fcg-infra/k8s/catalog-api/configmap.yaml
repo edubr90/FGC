@@ -1,4 +1,10 @@
 apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: catalog-api
+  namespace: fcg
+---
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: catalog-api-config
@@ -6,8 +12,12 @@ metadata:
 data:
   ASPNETCORE_ENVIRONMENT: "Production"
   ASPNETCORE_URLS: "http://+:8080"
-  RabbitMQ__HostName: "rabbitmq"
-  RabbitMQ__VHost: "/"
-  JwtSettings__Issuer: "FCG"
-  JwtSettings__Audience: "FCG"
-  JwtSettings__ExpireInMinutes: 60
+  AWS__Region: "us-east-2"
+  AWS__Secrets__DatabaseSecretArn: "arn:aws:secretsmanager:us-east-2:494717997541:secret:fcg/challenge/database/catalog-cvdlJL"
+  AWS__Secrets__JwtSecretArn: "arn:aws:secretsmanager:us-east-2:494717997541:secret:fcg/challenge/jwt-8VPe89"
+  AWS__Secrets__RedisSecretArn: "arn:aws:secretsmanager:us-east-2:494717997541:secret:fcg/challenge/redis-OsJaEU"
+  DynamoDB__ReviewsTableName: "fcg-challenge-game-reviews"
+  OpenSearch__Endpoint: "https://vpc-fcg-challenge-games-abj2airqopzej46mseucbedseu.us-east-2.es.amazonaws.com"
+  OpenSearch__IndexName: "games"
+  SQS__OrderPlacedQueueUrl: "https://sqs.us-east-2.amazonaws.com/494717997541/fcg-challenge-order-placed"
+  SQS__PaymentProcessedQueueUrl: "https://sqs.us-east-2.amazonaws.com/494717997541/fcg-challenge-catalog-payment-processed"

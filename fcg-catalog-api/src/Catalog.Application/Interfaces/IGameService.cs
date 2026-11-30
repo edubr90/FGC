@@ -12,4 +12,5 @@ public interface IGameService
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<PurchaseOrderResponse> PurchaseAsync(Guid gameId, Guid userId, CancellationToken cancellationToken= default);
     Task<IEnumerable<UserGameResponse>> GetUserLibraryAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<int> ReindexAllAsync(CancellationToken cancellationToken = default);
 }

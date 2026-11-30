@@ -1,6 +1,34 @@
 # FCG - FIAP Cloud Games API
 
-## Sumário
+## Fase 4 — Arquitetura Cloud-Native (AWS EKS, CI/CD, Persistência Poliglota & OpenSearch)
+
+### Arquitetura na AWS (`us-east-2`)
+
+| Componente | Serviço AWS | Detalhes |
+|---|---|---|
+| **Orquestração** | Amazon EKS (`fcg-challenge`, K8s 1.37) | Cluster gerenciado com nodegroup `fcg-challenge-workers` (2× `t3.large`) e **EKS Pod Identity** |
+| **Registry Privado** | Amazon ECR | `fcg-challenge-catalog-api`, `fcg-challenge-users-api`, `fcg-challenge-payments-api` (tags imutáveis + `scanOnPush`) |
+| **Exposição Externa** | API Gateway HTTP API + Internal ALB | `https://5vg2s78l5i.execute-api.us-east-2.amazonaws.com` → `fcg-challenge-internal` |
+| **Banco Relacional** | Amazon RDS PostgreSQL 18.3 Multi-AZ | `fcg-challenge-postgres` |
+| **NoSQL (Obrigatório)** | Amazon DynamoDB | Tabela `fcg-challenge-game-reviews` via `AWSSDK.DynamoDBv2` (`POST/GET /api/games/{id}/reviews`) |
+| **Cache Distribuído (Obrigatório)** | Amazon ElastiCache Redis 7.1 | TLS + Auth Token via `IDistributedCache` / `StackExchange.Redis` (`games:all`, `game:{id}`, `user:{id}`) |
+| **Busca Avançada (Obrigatório)** | Amazon OpenSearch 3.7 (`fcg-challenge-games`) | Autenticação IAM SigV4, Fuzzy Search (`fuzziness: "AUTO"`), ordenação por relevância (`_score`), sincronização automática no `CatalogAPI` (`GET /search`, `GET /api/search`, `POST /api/games/reindex`) |
+| **Mensageria** | Amazon SQS + Amazon SNS + AWS Lambda | `order-placed`, `user-created`, `payment-processed` (SNS fan-out para `CatalogAPI` e Lambdas de Notificação) |
+| **Segurança & Segredos** | AWS Secrets Manager + EKS Pod Identity | **Zero Hardcoded Credentials** — segredos carregados em runtime via `AwsSecretsLoader` |
+| **CI/CD & GitOps** | GitHub Actions + AWS CodeBuild Runners | `.github/workflows/ci-cd.yml`: Build & Unit Tests → Docker Build com tag imutável → Trivy Security Scan → Push ECR → Rolling Update sem downtime (`maxUnavailable: 0`) |
+
+### Endpoints Principais (Fase 4)
+
+- **Busca Avançada (OpenSearch):** `GET /search?q=<termo>` e `GET /api/search?q=<termo>` (suporta erros de digitação / Fuzzy Search e ordenação por relevância `_score`)
+- **Reindexação (Admin):** `POST /api/games/reindex`
+- **Avaliações (DynamoDB):** `POST /api/games/{gameId}/reviews` e `GET /api/games/{gameId}/reviews`
+- **Catálogo (PostgreSQL + Redis Cache):** `GET /api/games`, `GET /api/games/{id}`, `POST /api/games`, `PUT /api/games/{id}`, `DELETE /api/games/{id}`
+- **Usuários & Auth (PostgreSQL + Redis Cache + JWT):** `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/users/{id}`
+- **Health Checks:** `GET /health` em todos os serviços
+
+---
+
+## Sumário (Fases Anteriores)
 
 ## 1. INSTRUÇÕES PARA EXECUTAR O PROJETO
 

@@ -4,7 +4,12 @@ metadata:
   name: users-api
   namespace: fcg
 spec:
-  replicas: 1
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: users-api
@@ -13,14 +18,32 @@ spec:
       labels:
         app: users-api
     spec:
+      serviceAccountName: users-api
       containers:
         - name: users-api
-          image: fgc-users-api:latest
-          imagePullPolicy: Never
+          image: 494717997541.dkr.ecr.us-east-2.amazonaws.com/fcg-challenge-users-api:__IMAGE_TAG__
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
           envFrom:
             - configMapRef:
                 name: users-api-config
-            - secretRef:
-                name: users-api-secret
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

@@ -84,6 +84,14 @@ public class GamesController : Controller
         return Ok(library);
     }
 
+    [HttpPost("reindex")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Reindex(CancellationToken cancellationToken)
+    {
+        var indexed = await _gameService.ReindexAllAsync(cancellationToken);
+        return Ok(new { indexed });
+    }
+
     private Guid GetCurrentUserId()
     {
         var claim = User.Claims.FirstOrDefault(c => c.Type == ClaimTypes.NameIdentifier);

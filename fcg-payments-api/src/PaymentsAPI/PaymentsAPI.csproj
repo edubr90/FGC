@@ -7,7 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="MassTransit.RabbitMQ" Version="8.3.6" />
+    <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" Version="3.7.301" />
+    <PackageReference Include="AWSSDK.SimpleNotificationService" Version="3.7.400.57" />
+    <PackageReference Include="AWSSDK.SQS" Version="3.7.400.57" />
   </ItemGroup>
 
   <ItemGroup>

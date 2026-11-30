@@ -1,0 +1,151 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+
+Description: >
+  FCG Serverless Functions - Phase 3
+  Notification Lambdas (UserCreated, PaymentProcessed) and
+  Payment Processor Lambda (fcg-payments-processor).
+  All functions are triggered by SQS queues.
+
+Globals:
+  Function:
+    Runtime: dotnet8
+    MemorySize: 256
+    Timeout: 30
+    Environment:
+      Variables:
+        AWS_REGION_NAME: !Ref AWS::Region
+    Layers: []
+
+Parameters:
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, prod]
+  JwtSecretKey:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /fcg/jwt-secret-key
+    NoEcho: true
+
+Resources:
+
+  # --- SQS Queues (referenced, not created here - already exist) -----------
+  UserCreatedQueueArn:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /fcg/sqs/user-created-arn
+
+  OrderPlacedQueueArn:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /fcg/sqs/order-placed-arn
+
+  PaymentProcessedQueueArn:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /fcg/sqs/payment-processed-arn
+
+  # --- IAM Role shared by all functions -----------------------------------
+  FcgLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub fcg-lambda-role-${Environment}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole
+        - arn:aws:iam::aws:policy/AmazonSQSFullAccess
+        - arn:aws:iam::aws:policy/AmazonDynamoDBFullAccess
+        - arn:aws:iam::aws:policy/CloudWatchFullAccess
+
+  # --- Lambda: fcg-notification-user-created -----------------------------
+  NotificationUserCreatedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub fcg-notification-user-created-${Environment}
+      Description: Sends welcome notification when a new user registers
+      Handler: NotificationsAPI::NotificationsAPI.Functions.UserCreatedFunction::FunctionHandler
+      CodeUri: ./src/NotificationsAPI/
+      Role: !GetAtt FcgLambdaRole.Arn
+      Events:
+        SQSTrigger:
+          Type: SQS
+          Properties:
+            Queue: !Ref UserCreatedQueueArn
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      LoggingConfig:
+        LogGroup: /aws/lambda/fcg-notification-user-created
+        LogFormat: JSON
+
+  # --- Lambda: fcg-notification-payment-processed ------------------------
+  NotificationPaymentProcessedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub fcg-notification-payment-processed-${Environment}
+      Description: Sends purchase confirmation or rejection notification
+      Handler: NotificationsAPI::NotificationsAPI.Functions.PaymentProcessedFunction::FunctionHandler
+      CodeUri: ./src/NotificationsAPI/
+      Role: !GetAtt FcgLambdaRole.Arn
+      Events:
+        SQSTrigger:
+          Type: SQS
+          Properties:
+            Queue: !Ref PaymentProcessedQueueArn
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      LoggingConfig:
+        LogGroup: /aws/lambda/fcg-notification-payment-processed
+        LogFormat: JSON
+
+  # --- Lambda: fcg-payments-processor ------------------------------------
+  PaymentsProcessorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub fcg-payments-processor-${Environment}
+      Description: >
+        Processes orders from fcg-order-placed queue.
+        Simulates payment approval/rejection and publishes
+        PaymentProcessedEvent to fcg-payment-processed queue.
+      Handler: PaymentsProcessor::PaymentsProcessor.Function::FunctionHandler
+      CodeUri: ../fcg-payments-api/src/PaymentsAPI/
+      Role: !GetAtt FcgLambdaRole.Arn
+      Environment:
+        Variables:
+          PAYMENT_PROCESSED_QUEUE_URL: !Sub
+            - "https://sqs.${AWS::Region}.amazonaws.com/695964998751/fcg-payment-processed"
+            - {}
+          PAYMENT_REJECT_PROBABILITY: "0.1"
+      Events:
+        SQSTrigger:
+          Type: SQS
+          Properties:
+            Queue: !Ref OrderPlacedQueueArn
+            BatchSize: 5
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      LoggingConfig:
+        LogGroup: /aws/lambda/fcg-payments-processor
+        LogFormat: JSON
+
+Outputs:
+  NotificationUserCreatedFunctionArn:
+    Description: ARN of fcg-notification-user-created Lambda
+    Value: !GetAtt NotificationUserCreatedFunction.Arn
+
+  NotificationPaymentProcessedFunctionArn:
+    Description: ARN of fcg-notification-payment-processed Lambda
+    Value: !GetAtt NotificationPaymentProcessedFunction.Arn
+
+  PaymentsProcessorFunctionArn:
+    Description: ARN of fcg-payments-processor Lambda
+    Value: !GetAtt PaymentsProcessorFunction.Arn
+
+  LambdaRoleArn:
+    Description: Shared IAM Role ARN for all FCG Lambda functions
+    Value: !GetAtt FcgLambdaRole.Arn

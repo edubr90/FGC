@@ -1,0 +1,111 @@
+================================================================================
+RELATÓRIO DE ENTREGA - TECH CHALLENGE FASE 4
+================================================================================
+
+Data de Entrega: 30 de novembro de 2026
+Projeto: FCG - FIAP Cloud Games (Fase 4 - Automação CI/CD, Performance, Busca Avançada e Cloud-Native EKS)
+
+================================================================================
+1. NOME DO GRUPO
+================================================================================
+
+Grupo 50
+
+================================================================================
+2. PARTICIPANTES E USERNAMES NO DISCORD
+================================================================================
+
+Participante 1:
+  Nome: João Eduardo Correa
+  Username Discord: @edubr90
+  Matrícula/RA: 372391
+  Responsabilidades: Arquitetura AWS (EKS, ECR, RDS, ElastiCache Redis, DynamoDB,
+                   OpenSearch, Secrets Manager, API Gateway), desenvolvimento das
+                   APIs em .NET 8, pipeline CI/CD GitHub Actions + AWS CodeBuild,
+                   segurança (Zero Hardcoded Credentials / EKS Pod Identity) e
+                   documentação técnica.
+
+================================================================================
+3. LINK DA DOCUMENTAÇÃO
+================================================================================
+
+README Principal (Fase 4 - Arquitetura, CI/CD, Persistência Poliglota e Busca):
+https://github.com/edubr90/FGC/blob/master/README.md
+
+Guia da Infraestrutura & Manifestos Kubernetes (fcg-infra):
+https://github.com/edubr90/FGC/blob/master/fcg-infra/README.md
+
+Definição da Pipeline de CI/CD (GitHub Actions):
+https://github.com/edubr90/FGC/blob/master/.github/workflows/ci-cd.yml
+
+================================================================================
+4. LINK DO(S) REPOSITÓRIO(S)
+================================================================================
+
+Repositório Principal (Monorepo com microsserviços, K8s e pipeline CI/CD):
+https://github.com/edubr90/FGC
+
+Branch Principal: master
+
+Estrutura Relevante (Fase 4):
+├── .github/workflows/ci-cd.yml       - Pipeline CI/CD (Build, Test, Docker Tag, Trivy Scan, Push ECR, Rolling Update EKS)
+├── fcg-catalog-api/                  - Microsserviço de Catálogo (.NET 8)
+│   ├── src/CatalogAPI/               - GamesController, ReviewsController, SearchController (/search), AwsSecretsLoader
+│   ├── src/Catalog.Application/      - GameService (Redis Cache + Sincronização OpenSearch)
+│   ├── src/Catalog.Infrastructure/   - DynamoDbGameReviewRepository, OpenSearchGameSearchService (SigV4), SqsPublisher
+│   └── src/Catalog.UnitTests/        - Testes unitários (NUnit + Moq)
+├── fcg-users-api/                    - Microsserviço de Usuários (.NET 8)
+│   ├── src/UsersAPI/                 - AuthController, UsersController, AwsSecretsLoader
+│   ├── src/Users.Application/        - UserService (Redis Cache + SQS)
+│   └── src/Users.UnitTests/          - Testes unitários (NUnit + Moq)
+├── fcg-payments-api/                 - Microsserviço de Pagamentos (.NET 8, AWS SQS + SNS)
+├── fcg-infra/                        - Manifestos Kubernetes EKS (Namespace, ServiceAccount, ConfigMap, Deployment RollingUpdate, Service)
+└── fcg-shared-events/                - Biblioteca de eventos compartilhados
+
+================================================================================
+5. LINK DO VÍDEO "PITCH FINAL" (ATÉ 25 MIN)
+================================================================================
+
+Plataforma: YouTube / Google Drive
+URL do Vídeo: [INSERIR LINK DO VÍDEO FINAL AQUI]
+
+Roteiro de Demonstração (alinhado aos requisitos da Fase 4):
+1. Infraestrutura Cloud Gerenciada (AWS Console - us-east-2):
+   - Cluster Amazon EKS `fcg-challenge` (Kubernetes 1.37) + Nodes (`fcg-challenge-workers`) e Pods no namespace `fcg`
+   - Amazon ECR privado (`fcg-challenge-catalog-api`, `fcg-challenge-users-api`, `fcg-challenge-payments-api`)
+   - Exposição externa via API Gateway (`https://5vg2s78l5i.execute-api.us-east-2.amazonaws.com`) + Internal ALB (`fcg-challenge-internal`)
+2. Live Deploy (CI/CD GitHub Actions + AWS CodeBuild VPC Runners):
+   - Alterar código, fazer commit & push na branch `master`
+   - Mostrar GitHub Actions executando Build & Test -> Docker Build com Tag imutável -> Trivy Security Scan -> Push ECR -> Rolling Update sem downtime no EKS (`maxUnavailable: 0`)
+3. Busca Avançada (Amazon OpenSearch) e Cache (ElastiCache Redis):
+   - Inserir/editar jogo via `POST /api/games` e `PUT /api/games/{id}` (sincronização automática no índice OpenSearch)
+   - Buscar com erro de digitação via `GET /search?q=<termo-com-typo>` demonstrando Fuzzy Search e ordenação por relevância (`_score`)
+   - Chamar `GET /api/games` duas vezes comparando latência (MISS no RDS PostgreSQL vs. HIT no ElastiCache Redis)
+4. Persistência Poliglota (Amazon DynamoDB) e Segurança (AWS Secrets Manager):
+   - Adicionar e consultar avaliações via `POST/GET /api/games/{id}/reviews` persistidas na tabela `fcg-challenge-game-reviews`
+   - Demonstrar Zero Hardcoded Credentials no código/YAML e injeção em runtime via AWS Secrets Manager + EKS Pod Identity
+
+================================================================================
+6. RESUMO TÉCNICO DA FASE 4
+================================================================================
+
+- Cloud Provider: AWS (us-east-2 / Ohio)
+- Orquestração: Amazon EKS (`fcg-challenge`, v1.37) com EKS Pod Identity
+- Registry Privado: Amazon ECR (tags imutáveis + scanOnPush)
+- Banco Relacional: Amazon RDS PostgreSQL 18.3 Multi-AZ (`fcg-challenge-postgres`)
+- NoSQL (Obrigatório): Amazon DynamoDB (`fcg-challenge-game-reviews`) via `AWSSDK.DynamoDBv2`
+- Cache Distribuído (Obrigatório): Amazon ElastiCache Redis 7.1 (TLS + Auth Token) via `IDistributedCache` / `StackExchange.Redis`
+- Busca Avançada (Obrigatório): Amazon OpenSearch 3.7 (`fcg-challenge-games`) com autenticação IAM SigV4, Fuzzy Search (`fuzziness: "AUTO"`), ordenação por relevância (`_score`) e sincronização automática no `CatalogAPI`
+- CI/CD & GitOps (Obrigatório): GitHub Actions + AWS CodeBuild Runners (`fcg-challenge-publish`, `fcg-challenge-deploy`) cobrindo `UsersAPI`, `CatalogAPI` e `PaymentsAPI`, incluindo Trivy Security Scan e Rolling Update sem downtime
+- Segurança & Segredos (Obrigatório): Zero Hardcoded Credentials; todas as credenciais injetadas em tempo de execução via AWS Secrets Manager + EKS Pod Identity
+
+================================================================================
+7. CONTATO
+================================================================================
+
+Email de Contato: joao.eduardu@gmail.com
+Discord: @edubr90
+Repositório: https://github.com/edubr90/FGC
+================================================================================
+FIM DO RELATÓRIO
+================================================================================

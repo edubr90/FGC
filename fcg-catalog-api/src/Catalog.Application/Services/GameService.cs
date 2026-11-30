@@ -16,6 +16,7 @@ public class GameService : IGameService
     private readonly IUnitOfWork _unitOfWork;
     private readonly ISqsPublisher _sqsPublisher;
     private readonly IDistributedCache _cache;
+    private readonly IGameSearchService? _searchService;
     private readonly string _orderPlacedQueueUrl;
 
     public GameService(
@@ -24,13 +25,15 @@ public class GameService : IGameService
         IUnitOfWork unitOfWork,
         ISqsPublisher sqsPublisher,
         IDistributedCache cache,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IGameSearchService? searchService = null)
     {
         _gameRepository = gameRepository;
         _userGameRepository = userGameRepository;
         _unitOfWork = unitOfWork;
         _sqsPublisher = sqsPublisher;
         _cache = cache;
+        _searchService = searchService;
         _orderPlacedQueueUrl = configuration["SQS:OrderPlacedQueueUrl"] ?? string.Empty;
     }
 
@@ -40,24 +43,43 @@ public class GameService : IGameService
         await _gameRepository.AddAsync(game, cancellationToken);
         await _unitOfWork.CommitAsync(cancellationToken);
         await _cache.RemoveAsync("games:all", cancellationToken);
+
+        if (_searchService is not null)
+        {
+            await _searchService.IndexGameAsync(game, cancellationToken);
+        }
+
         return MapToResponse(game);
     }
 
     public async Task<GameResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        var cacheKey = $"game:{id}";
+        var cached = await _cache.GetStringAsync(cacheKey, cancellationToken);
+        if (!string.IsNullOrEmpty(cached))
+        {
+            return JsonSerializer.Deserialize<GameResponse>(cached)!;
+        }
+
         var game = await _gameRepository.GetByIdAsync(id, cancellationToken);
         if (game == null)
         {
             throw new KeyNotFoundException("Game not found.");
         }
-        return MapToResponse(game);
+
+        var response = MapToResponse(game);
+        await _cache.SetStringAsync(cacheKey, JsonSerializer.Serialize(response),
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5) },
+            cancellationToken);
+
+        return response;
     }
 
     public async Task<IEnumerable<GameResponse>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         const string cacheKey = "games:all";
         var cached = await _cache.GetStringAsync(cacheKey, cancellationToken);
-        if (cached is not null)
+        if (!string.IsNullOrEmpty(cached))
         {
             return JsonSerializer.Deserialize<IEnumerable<GameResponse>>(cached)!;
         }
@@ -89,6 +111,13 @@ public class GameService : IGameService
         await _gameRepository.UpdateAsync(game, cancellationToken);
         await _unitOfWork.CommitAsync(cancellationToken);
         await _cache.RemoveAsync("games:all", cancellationToken);
+        await _cache.RemoveAsync($"game:{id}", cancellationToken);
+
+        if (_searchService is not null)
+        {
+            await _searchService.IndexGameAsync(game, cancellationToken);
+        }
+
         return MapToResponse(game);
     }
 
@@ -102,6 +131,30 @@ public class GameService : IGameService
         game.Deactivate();
         await _gameRepository.UpdateAsync(game, cancellationToken);
         await _unitOfWork.CommitAsync(cancellationToken);
+        await _cache.RemoveAsync("games:all", cancellationToken);
+        await _cache.RemoveAsync($"game:{id}", cancellationToken);
+
+        if (_searchService is not null)
+        {
+            await _searchService.DeleteGameAsync(game.Id, cancellationToken);
+        }
+    }
+
+    public async Task<int> ReindexAllAsync(CancellationToken cancellationToken = default)
+    {
+        if (_searchService is null) return 0;
+
+        var games = await _gameRepository.GetAllAsync(cancellationToken);
+        var count = 0;
+        foreach (var game in games)
+        {
+            if (game.IsActive)
+            {
+                await _searchService.IndexGameAsync(game, cancellationToken);
+                count++;
+            }
+        }
+        return count;
     }
 
     public async Task<PurchaseOrderResponse> PurchaseAsync(Guid gameId, Guid userId, CancellationToken cancellationToken = default)

@@ -20,6 +20,7 @@ public class GameServiceTests
     private Mock<ISqsPublisher> _sqsMock = null!;
     private Mock<IDistributedCache> _cacheMock = null!;
     private Mock<IConfiguration> _configMock = null!;
+    private Mock<IGameSearchService> _searchMock = null!;
     private GameService _service = null!;
 
     [SetUp]
@@ -31,15 +32,16 @@ public class GameServiceTests
         _sqsMock = new Mock<ISqsPublisher>();
         _cacheMock = new Mock<IDistributedCache>();
         _configMock = new Mock<IConfiguration>();
+        _searchMock = new Mock<IGameSearchService>();
 
-        _configMock.Setup(c => c["SQS:OrderPlacedQueueUrl"]).Returns("https://sqs.sa-east-1.amazonaws.com/123/fcg-order-pla");
+        _configMock.Setup(c => c["SQS:OrderPlacedQueueUrl"]).Returns("https://sqs.us-east-2.amazonaws.com/494717997541/fcg-challenge-order-placed");
         _service = new GameService(
             _gameRepoMock.Object, _userGameRepoMock.Object, _uowMock.Object,
-            _sqsMock.Object, _cacheMock.Object, _configMock.Object);
+            _sqsMock.Object, _cacheMock.Object, _configMock.Object, _searchMock.Object);
     }
 
     [Test]
-    public async Task CreateAsync_ShouldAddAndReturnGame()
+    public async Task CreateAsync_ShouldAddIndexAndInvalidateCache()
     {
         var request = new CreateGameRequest("New Game", "Desc", 49.99m, GameGenre.RPG, "Studio", DateTime.UtcNow);
 
@@ -47,25 +49,42 @@ public class GameServiceTests
 
         _gameRepoMock.Verify(r => r.AddAsync(It.IsAny<Game>(), default), Times.Once);
         _uowMock.Verify(u => u.CommitAsync(default), Times.Once);
+        _cacheMock.Verify(c => c.RemoveAsync("games:all", default), Times.Once);
+        _searchMock.Verify(s => s.IndexGameAsync(It.IsAny<Game>(), default), Times.Once);
         Assert.That(result.Title, Is.EqualTo("New Game"));
     }
 
     [Test]
-    public async Task GetByIdAsync_NotFound_ShouldThrow()
+    public async Task UpdateAsync_ShouldUpdateIndexAndInvalidateCache()
+    {
+        var game = new Game("Old Title", "Desc", 30m, GameGenre.RPG, "Studio", DateTime.UtcNow);
+        _gameRepoMock.Setup(r => r.GetByIdAsync(game.Id, default)).ReturnsAsync(game);
+
+        var result = await _service.UpdateAsync(game.Id, new UpdateGameRequest("Updated Title", null, 39.99m, null, null));
+
+        _uowMock.Verify(u => u.CommitAsync(default), Times.Once);
+        _cacheMock.Verify(c => c.RemoveAsync("games:all", default), Times.Once);
+        _cacheMock.Verify(c => c.RemoveAsync($"game:{game.Id}", default), Times.Once);
+        _searchMock.Verify(s => s.IndexGameAsync(game, default), Times.Once);
+        Assert.That(result.Title, Is.EqualTo("Updated Title"));
+    }
+
+    [Test]
+    public void GetByIdAsync_NotFound_ShouldThrow()
     {
         _gameRepoMock.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), default)).ReturnsAsync((Game?)null);
         Assert.ThrowsAsync<KeyNotFoundException>(() => _service.GetByIdAsync(Guid.NewGuid()));
     }
 
     [Test]
-    public async Task PurchaseAsync_GameNotFound_ShouldThrow()
+    public void PurchaseAsync_GameNotFound_ShouldThrow()
     {
         _gameRepoMock.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), default)).ReturnsAsync((Game?)null);
         Assert.ThrowsAsync<KeyNotFoundException>(() => _service.PurchaseAsync(Guid.NewGuid(), Guid.NewGuid()));
     }
 
     [Test]
-    public async Task PurchaseAsync_GameAlreadyOwned_ShouldThrow()
+    public void PurchaseAsync_GameAlreadyOwned_ShouldThrow()
     {
         var game = new Game("Game", "Desc", 10m, GameGenre.Action, "Dev", DateTime.UtcNow);
         _gameRepoMock.Setup(r => r.GetByIdAsync(game.Id, default)).ReturnsAsync(game);
@@ -90,7 +109,7 @@ public class GameServiceTests
     }
 
     [Test]
-    public async Task DeleteAsync_ShouldDeactivateGame()
+    public async Task DeleteAsync_ShouldDeactivateRemoveFromIndexAndInvalidateCache()
     {
         var game = new Game("Game", "Desc", 10m, GameGenre.Action, "Dev", DateTime.UtcNow);
         _gameRepoMock.Setup(r => r.GetByIdAsync(game.Id, default)).ReturnsAsync(game);
@@ -99,5 +118,8 @@ public class GameServiceTests
 
         Assert.That(game.IsActive, Is.False);
         _uowMock.Verify(u => u.CommitAsync(default), Times.Once);
+        _cacheMock.Verify(c => c.RemoveAsync("games:all", default), Times.Once);
+        _cacheMock.Verify(c => c.RemoveAsync($"game:{game.Id}", default), Times.Once);
+        _searchMock.Verify(s => s.DeleteGameAsync(game.Id, default), Times.Once);
     }
 }

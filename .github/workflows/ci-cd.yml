@@ -1,0 +1,117 @@
+name: FCG Phase 4 CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-2
+  ECR_REGISTRY: 494717997541.dkr.ecr.us-east-2.amazonaws.com
+  EKS_CLUSTER_NAME: fcg-challenge
+  K8S_NAMESPACE: fcg
+
+jobs:
+  build-and-test:
+    name: Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Test CatalogAPI
+        run: dotnet test fcg-catalog-api/src/Catalog.UnitTests/Catalog.UnitTests.csproj -c Release --verbosity normal
+
+      - name: Test UsersAPI
+        run: dotnet test fcg-users-api/src/Users.UnitTests/Users.UnitTests.csproj -c Release --verbosity normal
+
+      - name: Test PaymentsAPI
+        run: dotnet test fcg-payments-api/src/Payments.UnitTests/Payments.UnitTests.csproj -c Release --verbosity normal
+
+  build-scan-push:
+    name: Containerize, Security Scan & Push to ECR
+    needs: build-and-test
+    runs-on: codebuild-fcg-challenge-publish-${{ github.run_id }}-${{ github.run_attempt }}
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute immutable version tag
+        id: meta
+        run: |
+          TAG="sha-${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}"
+          echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Using immutable image tag: ${TAG}"
+
+      - name: Login to Amazon ECR
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+      - name: Build Docker images
+        env:
+          IMAGE_TAG: ${{ steps.meta.outputs.image_tag }}
+        run: |
+          docker build -f fcg-catalog-api/Dockerfile -t "$ECR_REGISTRY/fcg-challenge-catalog-api:$IMAGE_TAG" .
+          docker build -f fcg-users-api/Dockerfile -t "$ECR_REGISTRY/fcg-challenge-users-api:$IMAGE_TAG" .
+          docker build -f fcg-payments-api/Dockerfile -t "$ECR_REGISTRY/fcg-challenge-payments-api:$IMAGE_TAG" .
+
+      - name: Security Scan with Trivy
+        env:
+          IMAGE_TAG: ${{ steps.meta.outputs.image_tag }}
+        run: |
+          if ! command -v trivy >/dev/null 2>&1; then
+            curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+          fi
+          for repo in fcg-challenge-catalog-api fcg-challenge-users-api fcg-challenge-payments-api; do
+            echo "=== Trivy scan: $repo:$IMAGE_TAG ==="
+            trivy image --severity HIGH,CRITICAL --exit-code 0 "$ECR_REGISTRY/$repo:$IMAGE_TAG"
+          done
+
+      - name: Push images to Amazon ECR
+        env:
+          IMAGE_TAG: ${{ steps.meta.outputs.image_tag }}
+        run: |
+          docker push "$ECR_REGISTRY/fcg-challenge-catalog-api:$IMAGE_TAG"
+          docker push "$ECR_REGISTRY/fcg-challenge-users-api:$IMAGE_TAG"
+          docker push "$ECR_REGISTRY/fcg-challenge-payments-api:$IMAGE_TAG"
+
+  deploy-eks:
+    name: Zero-Downtime Rolling Deploy to EKS
+    needs: build-scan-push
+    runs-on: codebuild-fcg-challenge-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure kubectl for private EKS cluster
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Apply Kubernetes manifests (Rolling Update)
+        env:
+          IMAGE_TAG: ${{ needs.build-scan-push.outputs.image_tag }}
+        run: |
+          kubectl apply -f fcg-infra/k8s/namespace.yaml
+
+          for svc in catalog-api users-api payments-api; do
+            kubectl apply -f "fcg-infra/k8s/$svc/configmap.yaml"
+            kubectl apply -f "fcg-infra/k8s/$svc/service.yaml"
+            sed "s|__IMAGE_TAG__|${IMAGE_TAG}|g" "fcg-infra/k8s/$svc/deployment.yaml" | kubectl apply -f -
+          done
+
+      - name: Verify Zero-Downtime Rollout Status
+        run: |
+          kubectl rollout status deployment/catalog-api -n "$K8S_NAMESPACE" --timeout=300s
+          kubectl rollout status deployment/users-api -n "$K8S_NAMESPACE" --timeout=300s
+          kubectl rollout status deployment/payments-api -n "$K8S_NAMESPACE" --timeout=300s
+          kubectl get pods,svc,ingress -n "$K8S_NAMESPACE" -o wide

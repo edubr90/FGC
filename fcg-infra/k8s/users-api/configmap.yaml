@@ -1,4 +1,10 @@
 apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: users-api
+  namespace: fcg
+---
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: users-api-config
@@ -6,8 +12,8 @@ metadata:
 data:
   ASPNETCORE_ENVIRONMENT: "Production"
   ASPNETCORE_URLS: "http://+:8080"
-  RabbitMQ__HostName: "rabbitmq"
-  RabbitMQ__VHost: "/"
-  JwtSettings__Issuer: "FCG"
-  JwtSettings__Audience: "FCG"
-  JwtSettings__ExpireInMinutes: 60
+  AWS__Region: "us-east-2"
+  AWS__Secrets__DatabaseSecretArn: "arn:aws:secretsmanager:us-east-2:494717997541:secret:fcg/challenge/database/users-72goIZ"
+  AWS__Secrets__JwtSecretArn: "arn:aws:secretsmanager:us-east-2:494717997541:secret:fcg/challenge/jwt-8VPe89"
+  AWS__Secrets__RedisSecretArn: "arn:aws:secretsmanager:us-east-2:494717997541:secret:fcg/challenge/redis-OsJaEU"
+  SQS__UserCreatedQueueUrl: "https://sqs.us-east-2.amazonaws.com/494717997541/fcg-challenge-user-created"

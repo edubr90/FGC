@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using Amazon.CloudWatch;
 using Amazon.SQS;
@@ -14,9 +15,11 @@ using Users.Infrastructure.Persistence;
 using Users.Infrastructure.Repositories;
 using Users.Infrastructure.Security;
 using Users.Infrastructure.UnitOfWork;
+using UsersAPI.Configuration;
 using UsersAPI.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
+AwsSecretsLoader.LoadAwsSecrets(builder.Configuration);
 
 builder.Services.AddDbContext<UsersDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -52,7 +55,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwtSettings["Issuer"],
             ValidAudience = jwtSettings["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
+            RoleClaimType = ClaimTypes.Role,
+            NameClaimType = ClaimTypes.NameIdentifier
         };
     });
 
@@ -86,6 +91,7 @@ app.UseSwagger();
 app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "FCG UsersAPI v1"));
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "UsersAPI" }));
 app.MapControllers();
 
 using (var scope = app.Services.CreateScope())
@@ -93,10 +99,14 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<UsersDbContext>();
     db.Database.Migrate();
 
-    if (!db.Users.Any(u => u.Role == Users.Domain.Enums.UserRole.Admin))
+    var bootstrapEmail = builder.Configuration["BootstrapAdmin:Email"];
+    var bootstrapPassword = builder.Configuration["BootstrapAdmin:Password"];
+    if (!string.IsNullOrWhiteSpace(bootstrapEmail)
+        && !string.IsNullOrWhiteSpace(bootstrapPassword)
+        && !db.Users.Any(u => u.Role == Users.Domain.Enums.UserRole.Admin))
     {
-        var adminHash = BCrypt.Net.BCrypt.HashPassword("Admin@1234");
-        var admin = new User("Administrator", "admin@fcg.com", adminHash);
+        var adminHash = BCrypt.Net.BCrypt.HashPassword(bootstrapPassword);
+        var admin = new User("Administrator", bootstrapEmail, adminHash);
         admin.PromoteToAdmin();
         db.Users.Add(admin);
         db.SaveChanges();

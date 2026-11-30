@@ -1,27 +1,15 @@
-using MassTransit;
+using Amazon.SimpleNotificationService;
+using Amazon.SQS;
 using PaymentsAPI.Consumers;
+using PaymentsAPI.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddMassTransit(x =>
-{
-    x.AddConsumer<OrderPlacedConsumer>();
-
-    x.UsingRabbitMq((ctx, cfg) =>
-    {
-        cfg.Host(builder.Configuration["RabbitMQ:Host"], builder.Configuration["RabbitMQ:VHost"] ?? "/", h =>
-        {
-            h.Username(builder.Configuration["RabbitMQ:Username"] ?? "guest");
-            h.Password(builder.Configuration["RabbitMQ:Password"] ?? "guest");
-        });
-
-        cfg.ReceiveEndpoint("payments-order-placed", e =>
-        {
-            e.ConfigureConsumer<OrderPlacedConsumer>(ctx);
-        });
-    });
-});
-
+builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
+builder.Services.AddAWSService<IAmazonSQS>();
+builder.Services.AddAWSService<IAmazonSimpleNotificationService>();
+builder.Services.AddScoped<OrderPlacedConsumer>();
+builder.Services.AddHostedService<SqsOrderPlacedWorker>();
 builder.Services.AddControllers();
 
 var app = builder.Build();

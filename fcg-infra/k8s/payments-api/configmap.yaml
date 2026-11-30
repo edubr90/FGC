@@ -1,4 +1,10 @@
 apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: payments-api
+  namespace: fcg
+---
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: payments-api-config
@@ -6,6 +12,7 @@ metadata:
 data:
   ASPNETCORE_ENVIRONMENT: "Production"
   ASPNETCORE_URLS: "http://+:8080"
-  RabbitMQ__HostName: "rabbitmq"
-  RabbitMQ__VHost: "/"
+  AWS__Region: "us-east-2"
+  SQS__OrderPlacedQueueUrl: "https://sqs.us-east-2.amazonaws.com/494717997541/fcg-challenge-order-placed"
+  SNS__PaymentProcessedTopicArn: "arn:aws:sns:us-east-2:494717997541:fcg-challenge-payment-processed"
   Payment__RejectProbability: "0.2"
