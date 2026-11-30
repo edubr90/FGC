@@ -19,10 +19,22 @@ spec:
         app: payments-api
     spec:
       serviceAccountName: payments-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: payments-api
           image: 494717997541.dkr.ecr.us-east-2.amazonaws.com/fcg-challenge-payments-api:__IMAGE_TAG__
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1654
+            capabilities:
+              drop:
+                - ALL
           ports:
             - containerPort: 8080
           envFrom:
