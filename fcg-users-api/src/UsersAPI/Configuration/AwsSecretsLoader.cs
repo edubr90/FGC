@@ -12,10 +12,12 @@ public static class AwsSecretsLoader
         var dbSecretArn = configuration["AWS:Secrets:DatabaseSecretArn"];
         var jwtSecretArn = configuration["AWS:Secrets:JwtSecretArn"];
         var redisSecretArn = configuration["AWS:Secrets:RedisSecretArn"];
+        var bootstrapAdminSecretArn = configuration["AWS:Secrets:BootstrapAdminSecretArn"];
 
         if (string.IsNullOrWhiteSpace(dbSecretArn)
             && string.IsNullOrWhiteSpace(jwtSecretArn)
-            && string.IsNullOrWhiteSpace(redisSecretArn))
+            && string.IsNullOrWhiteSpace(redisSecretArn)
+            && string.IsNullOrWhiteSpace(bootstrapAdminSecretArn))
         {
             return;
         }
@@ -75,6 +77,15 @@ public static class AwsSecretsLoader
                 connStr += ",abortConnect=False";
             }
             overrides["Redis:ConnectionString"] = connStr;
+        }
+
+        if (!string.IsNullOrWhiteSpace(bootstrapAdminSecretArn))
+        {
+            var json = GetSecretJson(client, bootstrapAdminSecretArn);
+            var email = GetProp(json, "email");
+            var password = GetProp(json, "password");
+            if (!string.IsNullOrWhiteSpace(email)) overrides["BootstrapAdmin:Email"] = email;
+            if (!string.IsNullOrWhiteSpace(password)) overrides["BootstrapAdmin:Password"] = password;
         }
 
         if (overrides.Count > 0)
